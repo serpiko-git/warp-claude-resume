@@ -69,3 +69,7 @@ cat ~/.claude/warp-resume/log           # 기록·재개 이력
 1. `~/.bashrc`에서 `warp-resume/resume.bash`를 불러오는 두 줄을 지웁니다.
 2. `~/.claude/settings.json`의 SessionStart/SessionEnd에서 `warp-resume/hook.sh` 항목을 지웁니다.
 3. `~/.claude/warp-resume/` 폴더를 지웁니다.
+
+## 라이선스
+
+[MIT](LICENSE)
