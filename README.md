@@ -12,6 +12,10 @@ These scripts resume each session in its restored tab.
 - Claude Code CLI, `jq`
 - Warp 설정의 **Restore windows, tabs, and panes on startup**이 켜져 있어야 합니다.
 
+  Settings → Features → General에서 켭니다.
+
+  ![Warp 설정의 Restore windows, tabs, and panes on startup 항목](docs/warp-restore-setting.png)
+
 macOS/Linux용 Warp, zsh, fish에서는 동작하지 않습니다.
 
 ## 설치
