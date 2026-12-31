@@ -3,8 +3,9 @@
 #
 # Keeps one marker file per interactive Claude Code process running in a Warp
 # tab: ~/.claude/warp-resume/live/<claude pid>. When Warp is closed the process
-# dies but the marker stays, and ~/.claude/warp-resume/resume.bash (sourced from
-# ~/.bashrc) uses it to run `claude --resume <id>` in the tab Warp restores.
+# dies but the marker stays, and resume.bash (sourced from ~/.bashrc) or
+# resume.zsh (from ~/.zshrc) uses it to run `claude --resume <id>` in the tab
+# Warp restores.
 # Quitting Claude yourself removes the marker, so that session is not resumed.
 #
 # usage: hook.sh start|end      (hook JSON on stdin)
@@ -48,11 +49,13 @@ start)
     shell_pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
     shell_cwd=$(readlink "/proc/$shell_pid/cwd" 2>/dev/null)
     [ -n "$shell_cwd" ] || shell_cwd=$(jq -r '.cwd // empty' <<<"$input")
+    # Set by workdir.sh when Claude runs in another directory than the tab's.
+    tab_dir=${CLAUDE_WARP_TAB_DIR:-$shell_cwd}
     # The running Warp app's Windows process ids. resume.bash compares them with
     # the ones it sees, to tell "Warp was restarted" from "this tab was closed".
     warp_pids=$(/mnt/c/Windows/System32/tasklist.exe /FI 'IMAGENAME eq warp.exe' /FO CSV /NH 2>/dev/null |
         awk -F'"' '$4 ~ /^[0-9]+$/ {printf "%s ", $4}')
-    printf '%s\n%s\n%s\n%s\n' "$session_id" "$shell_cwd" "$(cat /proc/sys/kernel/random/boot_id)" "$warp_pids" >"$live/$pid.tmp" &&
+    printf '%s\n%s\n%s\n%s\n%s\n' "$session_id" "$shell_cwd" "$(cat /proc/sys/kernel/random/boot_id)" "$warp_pids" "$tab_dir" >"$live/$pid.tmp" &&
         mv "$live/$pid.tmp" "$live/$pid"
     ;;
 end)

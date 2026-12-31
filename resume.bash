@@ -24,14 +24,15 @@ __claude_warp_resume() {
     declare -F warp_precmd warp_send_json_message >/dev/null || return 0
     command -v claude >/dev/null 2>&1 || return 0
 
-    local m pid sid cwd boot warp p same now_boot warp_now='' here resume=''
+    local m pid sid cwd boot warp p same now_boot warp_now='' here resume='' tab
+    local exact=() other=()
     read -r now_boot </proc/sys/kernel/random/boot_id
     here=$(pwd -P)
     for m in "$dir"/live/*; do
         pid=${m##*/}
         [[ -f $m && $pid =~ ^[0-9]+$ ]] || continue
-        sid='' cwd='' boot='' warp=''
-        { read -r sid; read -r cwd; read -r boot; read -r warp; } <"$m"
+        sid='' cwd='' boot='' warp='' tab=''
+        { read -r sid; read -r cwd; read -r boot; read -r warp; read -r tab; } <"$m"
         # Still running: not ours to resume.
         if [[ $boot == "$now_boot" && -r /proc/$pid/comm && $(</proc/$pid/comm) == claude ]]; then
             continue
@@ -55,15 +56,25 @@ __claude_warp_resume() {
             printf '%s drop pid=%s session=%s tab-closed\n' "$(date '+%F %T')" "$pid" "$sid" >>"$dir/log"
             continue
         fi
-        [[ -z $resume && $cwd == "$here" ]] || continue
+        # A marker of this tab's directory comes first. One whose session ran
+        # here but whose tab was elsewhere (see workdir.sh) is second choice.
+        [[ -d $cwd ]] || continue
+        if [[ ${tab:-$cwd} == "$here" ]]; then
+            exact+=("$m")
+        elif [[ $cwd == "$here" ]]; then
+            other+=("$m")
+        fi
+    done
+    for m in "${exact[@]}" "${other[@]}"; do
         # Several tabs start at once; the rename lets only one of them win.
         if command mv -- "$m" "$m.claimed.$$" 2>/dev/null; then
+            { read -r resume; read -r cwd; } <"$m.claimed.$$"
             command rm -f -- "$m.claimed.$$"
-            resume=$sid
+            break
         fi
     done
     [[ -n $resume ]] || return 0
-    printf '%s resume session=%s cwd=%s\n' "$(date '+%F %T')" "$resume" "$here" >>"$dir/log"
+    printf '%s resume session=%s cwd=%s\n' "$(date '+%F %T')" "$resume" "$cwd" >>"$dir/log"
 
     # Warp shows a program as a running command only after a Preexec message,
     # which normally comes from a command typed into its input. Send the same
@@ -77,8 +88,15 @@ __claude_warp_resume() {
     while IFS= read -r -s -t 0.2 junk; do
         printf '%s drained %q\n' "$(date '+%F %T')" "$junk" >>"$dir/log"
     done
-    claude --resume "$resume"
+    if [[ $cwd == "$here" ]]; then
+        command claude --resume "$resume"
+    elif builtin cd "$cwd"; then
+        CLAUDE_WARP_TAB_DIR=$here command claude --resume "$resume"
+        builtin cd "$here"
+    fi
 }
+
+[[ -r ~/.claude/warp-resume/workdir.sh ]] && . ~/.claude/warp-resume/workdir.sh
 
 if [[ $- == *i* && $TERM_PROGRAM == WarpTerminal && -z $CLAUDECODE ]]; then
     precmd_functions+=(__claude_warp_resume)
